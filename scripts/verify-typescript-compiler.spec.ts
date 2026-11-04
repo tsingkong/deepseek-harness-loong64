@@ -121,7 +121,7 @@ describe('compiler invocations in command text', () => {
     'report the tsc output of each face',
     'echo "Host tsc/tsdown, Client tsc/tsdown"',
     'wine_node "$scratch/logs/host-tsc.log" "$compiler_ts" -p tsconfig.host.json',
-    'tsdown --config-loader native',
+    'tsdown --config-loader tsx',
     'pnpm exec tsx scripts/dsh-tsc.ts -b',
     '# tsc -b is not used here',
     'eslint-plugin-tsc --fix',
