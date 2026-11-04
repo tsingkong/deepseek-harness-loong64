@@ -12,7 +12,7 @@
   "scripts": {
     "test:installer": "node scripts/test-windows-installer.mjs",
     "build": "tsc -b && pnpm run bundle",
-    "bundle": "tsdown --config-loader native",
+    "bundle": "tsdown --config-loader tsx",
     "build:native": "tsx native/shared-texture/scripts/build.ts",
     "dev": "tsx scripts/dev.ts",
     "start": "tsx scripts/dev.ts --skip-build",

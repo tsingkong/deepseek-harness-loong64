@@ -29,7 +29,7 @@ export function buildCiBenchArtifacts(root: string): void {
  * @throws If the bundle fails.
  */
 export function buildBenchWorkers(root: string): void {
-  runPnpmCommand(root, ['exec', 'tsdown', '--config-loader', 'native', '--config', 'benchmarks/tsdown.config.ts'])
+  runPnpmCommand(root, ['exec', 'tsdown', '--config-loader', 'tsx', '--config', 'benchmarks/tsdown.config.ts'])
 }
 
 /**
