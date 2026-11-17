@@ -1137,6 +1137,22 @@ describe('compat switches', () => {
     expect((first?.compat as { supportsStrictMode?: boolean }).supportsStrictMode).toBe(false)
   })
 
+  it('serves the Google compat type on its own two protocols', () => {
+    // pi-ai types google-generative-ai and google-vertex with the same
+    // GoogleCompat, whose only switch is supportsStrictMode.
+    for (const route of ['google', 'google-vertex']) {
+      const models = modelsOf({ [route]: { compat: { supportsStrictMode: false } } }, route)
+      const [first] = [...models.values()]
+      expect(first?.compat).toEqual({ supportsStrictMode: false })
+    }
+  })
+
+  it('refuses a Responses-only switch on a Google route', () => {
+    expect(() => resolveProfiles({
+      google: { compat: { supportsDeveloperRole: false } },
+    })).toThrow(/sets compat "supportsDeveloperRole", but no model on the route speaks a protocol that takes it/)
+  })
+
   it('refuses a compat key no wire protocol declares instead of dropping it', () => {
     // Schemastery passes unknown keys through, so silently dropping one would
     // make an unreadable switch look applied; the resolver must refuse it.
