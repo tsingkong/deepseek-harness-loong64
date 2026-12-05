@@ -1,0 +1,4 @@
+#!/bin/sh
+export PATH="/opt/deepseek-harness/bin:$PATH"
+export LD_LIBRARY_PATH="/opt/deepseek-harness/node/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec /opt/deepseek-harness/node/bin/node /opt/deepseek-harness/app/node_modules/@deepseek-ai/dsh/lib/bin.js "$@"
