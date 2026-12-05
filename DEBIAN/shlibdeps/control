@@ -1,0 +1,8 @@
+Source: deepseek-harness
+Section: utils
+Priority: optional
+Maintainer: DeepSeek Harness packaging <packaging@deepseek.com>
+
+Package: deepseek-harness
+Architecture: loong64
+Description: DeepSeek Harness CLI

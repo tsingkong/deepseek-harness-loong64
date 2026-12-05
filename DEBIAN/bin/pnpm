@@ -1,0 +1,4 @@
+#!/bin/sh
+bin_dir="$(CDPATH= cd -- "${0%/*}" && pwd -P)"
+export PATH="$bin_dir:$PATH"
+exec "$bin_dir/node" "$bin_dir/../app/node_modules/pnpm/bin/pnpm.mjs" "$@"

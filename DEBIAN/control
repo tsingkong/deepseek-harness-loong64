@@ -1,0 +1,16 @@
+Package: deepseek-harness
+Version: @DEB_VERSION@
+Architecture: loong64
+Maintainer: DeepSeek Harness packaging <packaging@deepseek.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: @SHLIBDEPS@, bubblewrap, git, ca-certificates, bash, ripgrep
+Conflicts: dsh
+Section: utils
+Priority: optional
+Homepage: https://github.com/deepseek-ai/deepseek-harness
+Description: DeepSeek Harness command-line and headless runtime
+ DeepSeek Harness runs model-driven coding sessions with filesystem,
+ shell, terminal, and search tools.
+ .
+ This package bundles Node.js, pnpm, and the production CLI dependency tree.
+ Runtime model access needs an API key.
