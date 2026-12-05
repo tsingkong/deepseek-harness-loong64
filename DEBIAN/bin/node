@@ -1,0 +1,4 @@
+#!/bin/sh
+runtime="$(CDPATH= cd -- "${0%/*}/../node" && pwd -P)"
+export LD_LIBRARY_PATH="$runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$runtime/bin/node" "$@"
