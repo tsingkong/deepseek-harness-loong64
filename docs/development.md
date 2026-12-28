@@ -71,7 +71,7 @@ Three interchangeable TypeScript compilers compile and type-check these programs
 
 1. `DSH_TYPESCRIPT_COMPILER` names the compiler, on any machine. A name other than these three fails before any step starts.
 2. `DSH_LEGACY_TYPESCRIPT_COMPILER=1`, the legacy switch, selects `typescript6` on any machine. Unset or empty leaves the switch off; any other value fails before any step starts, also when the first variable names a compiler.
-3. Without either, a CI machine (`CI=true`) compiles with `typescript7` and any other machine with `tsrs`.
+3. Without either, a CI machine (`CI=true`) compiles with `typescript7` and any other machine with `tsrs`; a platform where the preferred compiler publishes no binary uses `typescript7`, or `typescript6` where neither native compiler publishes one.
 
 The selection applies to every command that compiles, including `typecheck`, `build`, `dev:web`, the pre-push hook, and package scripts. Two gates always compile with `typescript6`: `verify-node-next-types` and `pnpm run check:windows-wine`. The compiler API that gates, Typert, tests, and editors import is the `typescript` dependency, TypeScript 6, whatever is selected. In CI, the repository variable `DSH_LEGACY_TYPESCRIPT_COMPILER` is the legacy switch, so all workflows change compilers together. The [compiler Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.md) records the decision, the mechanism, and the measurements.
 

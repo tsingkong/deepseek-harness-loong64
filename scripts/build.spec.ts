@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { animatorBuild, buildCompiler, buildGates, parseBuildArguments } from './build.ts'
-import { compilerDisplayCommand, describeCompiler, implementationArgs, resolveCompiler } from './typescript-compiler.ts'
+import { compilerDisplayCommand, describeCompiler, implementationArgs, resolveCompiler, resolveDefaultCompiler } from './typescript-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -20,6 +20,7 @@ function packageScripts(manifest: string): Record<string, string | undefined> {
 
 /** The compiler a command resolves on this machine. */
 const compiler = resolveCompiler()
+const localDefault = resolveDefaultCompiler('local')
 
 const artifactGraph = {
   'native': [],
@@ -68,7 +69,7 @@ describe('repository build CLI', () => {
   })
 
   it.each([
-    [{}, 'typescript6', 'tsrs'],
+    [{}, 'typescript6', localDefault],
     [{ CI: 'true' }, 'typescript6', 'typescript7'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1', CI: 'true' }, 'typescript7', 'typescript6'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1' }, 'typescript7', 'typescript6'],
@@ -85,7 +86,7 @@ describe('repository build CLI', () => {
   })
 
   it.each([
-    [{}, 'tsrs', ''],
+    [{}, localDefault, ''],
     [{ CI: 'true' }, 'typescript7', ''],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1' }, 'typescript6', ' (DSH_LEGACY_TYPESCRIPT_COMPILER=1)'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1', CI: 'true' }, 'typescript6', ' (DSH_LEGACY_TYPESCRIPT_COMPILER=1)'],

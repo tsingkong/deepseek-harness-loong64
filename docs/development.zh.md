@@ -75,7 +75,7 @@ pnpm run typecheck
 
 1. `DSH_TYPESCRIPT_COMPILER` 指定编译器，在任何机器上都有效。取值不是这三个名字时，命令在任何步骤开始之前就报错。
 2. `DSH_LEGACY_TYPESCRIPT_COMPILER=1` 是 legacy 开关：任何机器都用 `typescript6`。未设置或为空表示关闭；其他取值同样在任何步骤开始之前报错，第一个变量已经指定编译器时也不例外。
-3. 两个变量都没有设置时，CI 机器（`CI=true`）用 `typescript7` 编译，其他机器用 `tsrs`。
+3. 两个变量都没有设置时，CI 机器（`CI=true`）用 `typescript7` 编译，其他机器用 `tsrs`；首选编译器没有为该平台发布二进制时，用 `typescript7`，两个原生编译器都没有发布时用 `typescript6`。
 
 这项选择对每条会编译的命令生效，包括 `typecheck`、`build`、`dev:web`、pre-push 钩子和包脚本。有两个门禁始终用 `typescript6` 编译：`verify-node-next-types` 和 `pnpm run check:windows-wine`。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_LEGACY_TYPESCRIPT_COMPILER` 就是 legacy 开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。
 

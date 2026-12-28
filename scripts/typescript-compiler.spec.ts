@@ -21,12 +21,15 @@ import {
   resolveCommandCompiler,
   resolveCompiler,
   resolveCompilerSelection,
+  resolveDefaultCompiler,
 } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const entry = resolve(root, 'scripts/typescript-compiler.ts')
 const compilers: readonly TypeScriptCompiler[] = ['typescript6', 'typescript7', 'tsrs']
+const localDefault = resolveDefaultCompiler('local')
+const ciDefault = resolveDefaultCompiler('ci')
 
 /** Directory and manifest of the package that provides the `tsc-compat` command. */
 const commandPackage = resolve(root, 'scripts/tsc-compat')
@@ -38,6 +41,8 @@ const launcher = resolve(commandPackage, commandManifest.bin['tsc-compat'] ?? ''
 const versionLine = (compiler: 'typescript6' | 'typescript7'): string => `Version ${compilerManifest(compiler).version}`
 /** Start of what tsrs prints for `--version`: the TypeScript release it reproduces, then its own version. */
 const tsrsVersion = `${versionLine('typescript7')} (tsrs ${compilerManifest('tsrs').version}`
+/** The version output of the default compiler of this machine. */
+const localVersion = localDefault === 'tsrs' ? tsrsVersion : versionLine(localDefault)
 
 /** A one-file project whose source carries `source`. */
 function project(source = 'export const value: number = 42\n'): string {
@@ -125,13 +130,21 @@ describe('compiler resolution', () => {
     { [COMPILER_SELECTOR]: '', [LEGACY_COMPILER_SWITCH]: '' },
   ]
 
-  it('resolves the official native compiler on a CI machine and tsrs on any other when the environment selects nothing', () => {
+  it('resolves the default of the machine when the environment selects nothing', () => {
     expect(DEFAULT_COMPILERS).toEqual({ ci: 'typescript7', local: 'tsrs' })
     for (const env of unselected) {
-      expect(resolveCompilerSelection({ ...env, CI: 'true' })).toEqual({ compiler: 'typescript7', source: 'default' })
-      expect(resolveCompilerSelection(env)).toEqual({ compiler: 'tsrs', source: 'default' })
-      expect(resolveCompilerSelection({ ...env, CI: 'false' })).toEqual({ compiler: 'tsrs', source: 'default' })
+      expect(resolveCompilerSelection({ ...env, CI: 'true' })).toEqual({ compiler: ciDefault, source: 'default' })
+      expect(resolveCompilerSelection(env)).toEqual({ compiler: localDefault, source: 'default' })
+      expect(resolveCompilerSelection({ ...env, CI: 'false' })).toEqual({ compiler: localDefault, source: 'default' })
     }
+  })
+
+  it('prefers the published native binaries of tsrs, falling back on platforms it does not build for', () => {
+    expect(resolveDefaultCompiler('ci', 'linux', 'x64')).toBe('typescript7')
+    expect(resolveDefaultCompiler('local', 'linux', 'x64')).toBe('tsrs')
+    expect(resolveDefaultCompiler('local', 'darwin', 'arm64')).toBe('tsrs')
+    expect(resolveDefaultCompiler('local', 'linux', 'loong64')).toBe('typescript7')
+    expect(resolveDefaultCompiler('local', 'aix', 'x64')).toBe('typescript6')
   })
 
   it('resolves TypeScript 6 on every machine under the legacy switch', () => {
@@ -177,28 +190,28 @@ describe('compiler resolution', () => {
       { [LEGACY_COMPILER_SWITCH]: '1', CI: 'true' },
       { [LEGACY_COMPILER_SWITCH]: '1', [COMPILER_SELECTOR]: 'tsrs' },
     ]
-    expect(environments.map(env => resolveCompiler(env))).toEqual(['tsrs', 'typescript7', 'typescript6', 'typescript6', 'tsrs'])
+    expect(environments.map(env => resolveCompiler(env))).toEqual([localDefault, ciDefault, 'typescript6', 'typescript6', 'tsrs'])
     expect(environments.map(env => resolveCompilerSelection(env).compiler)).toEqual(environments.map(env => resolveCompiler(env)))
   })
 
   it('ignores the build profile and every other variable', () => {
     const others = { DSH_BUILD_CLIENT_PROFILE: 'official', GOGC: '50', GOMEMLIMIT: '6GiB', NODE_ENV: 'production' }
     expect(resolveCompiler({ ...others, [COMPILER_SELECTOR]: 'typescript7' })).toBe('typescript7')
-    expect(resolveCompiler(others)).toBe('tsrs')
-    expect(resolveCompiler({ ...others, CI: 'true' })).toBe('typescript7')
+    expect(resolveCompiler(others)).toBe(localDefault)
+    expect(resolveCompiler({ ...others, CI: 'true' })).toBe(ciDefault)
     expect(resolveCompiler({ ...others, [LEGACY_COMPILER_SWITCH]: '1' })).toBe('typescript6')
     expect(resolveCompiler({ ...others, [LEGACY_COMPILER_SWITCH]: '1', CI: 'true' })).toBe('typescript6')
   })
 
   it('names the resolved compiler in the environment of the command that resolves it', () => {
     const ci: NodeJS.ProcessEnv = { CI: 'true' }
-    expect(resolveCommandCompiler(ci)).toBe('typescript7')
-    expect(ci).toEqual({ CI: 'true', [COMPILER_SELECTOR]: 'typescript7' })
+    expect(resolveCommandCompiler(ci)).toBe(ciDefault)
+    expect(ci).toEqual({ CI: 'true', [COMPILER_SELECTOR]: ciDefault })
     const local: NodeJS.ProcessEnv = {}
-    expect(resolveCommandCompiler(local)).toBe('tsrs')
-    expect(local).toEqual({ [COMPILER_SELECTOR]: 'tsrs' })
+    expect(resolveCommandCompiler(local)).toBe(localDefault)
+    expect(local).toEqual({ [COMPILER_SELECTOR]: localDefault })
     // Inside the command the name decides, whatever `CI` one of its steps sets.
-    expect(resolveCompilerSelection({ ...local, CI: 'true' })).toEqual({ compiler: 'tsrs', source: 'named' })
+    expect(resolveCompilerSelection({ ...local, CI: 'true' })).toEqual({ compiler: localDefault, source: 'named' })
     const selected: NodeJS.ProcessEnv = { CI: 'true', [COMPILER_SELECTOR]: 'tsrs' }
     expect(resolveCommandCompiler(selected)).toBe('tsrs')
     expect(selected).toEqual({ CI: 'true', [COMPILER_SELECTOR]: 'tsrs' })
@@ -248,7 +261,7 @@ describe('compiler launch', () => {
   })
 
   it('the command starts the default compiler of the machine without a selection', () => {
-    expect(runCommand(['--version']).stdout.trim()).toContain(tsrsVersion)
+    expect(runCommand(['--version']).stdout.trim()).toContain(localVersion)
     expect(runCommand(['--version'], { CI: 'true' }).stdout.trim()).toBe(versionLine('typescript7'))
   })
 
@@ -326,7 +339,7 @@ describe('the tsc-compat command', () => {
   it.each(['.', 'apps/desktop', 'native/system/packages/entry', 'packages/util/brand'])('starts the default compiler by name from %s', (directory) => {
     const result = runCommandByName(directory, ['--version'])
     expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout.trim()).toContain(tsrsVersion)
+    expect(result.stdout.trim()).toContain(localVersion)
   }, 120_000)
 
   it('starts the compiler that the environment names, from a nested workspace package', () => {
@@ -339,7 +352,7 @@ describe('the tsc-compat command', () => {
   it('runs each command of a script line in a nested workspace package', () => {
     const result = runScriptLine('native/system/packages/entry', 'tsc-compat --version && tsc-compat --version')
     expect(result.status, result.stderr).toBe(0)
-    expect(versionLines(result.stdout)).toEqual([expect.stringContaining(tsrsVersion), expect.stringContaining(tsrsVersion)])
+    expect(versionLines(result.stdout)).toEqual([expect.stringContaining(localVersion), expect.stringContaining(localVersion)])
   }, 120_000)
 
   it('stops a script line at the first command that fails', () => {
@@ -373,8 +386,8 @@ describe('compiler reports', () => {
     const startLine = (env: NodeJS.ProcessEnv): string => describeCompilerSelection(resolveCompilerSelection(env))
     expect(startLine({ [LEGACY_COMPILER_SWITCH]: '1' })).toBe(`${describeCompiler('typescript6')} (${LEGACY_COMPILER_SWITCH}=1)`)
     expect(startLine({ [LEGACY_COMPILER_SWITCH]: '1', CI: 'true' })).toBe(`${describeCompiler('typescript6')} (${LEGACY_COMPILER_SWITCH}=1)`)
-    expect(startLine({})).toBe(describeCompiler('tsrs'))
-    expect(startLine({ CI: 'true' })).toBe(describeCompiler('typescript7'))
+    expect(startLine({})).toBe(describeCompiler(localDefault))
+    expect(startLine({ CI: 'true' })).toBe(describeCompiler(ciDefault))
     expect(startLine({ [COMPILER_SELECTOR]: 'typescript6' })).toBe(describeCompiler('typescript6'))
     expect(startLine({ [LEGACY_COMPILER_SWITCH]: '1', [COMPILER_SELECTOR]: 'typescript6' })).toBe(describeCompiler('typescript6'))
   })

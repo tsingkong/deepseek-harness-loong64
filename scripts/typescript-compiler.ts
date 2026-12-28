@@ -9,7 +9,9 @@
  * {@link resolveCompilerSelection} is the only decision, and applies three rules in order. The variable names
  * the implementation on any machine. Without it, `DSH_LEGACY_TYPESCRIPT_COMPILER=1` selects
  * {@link LEGACY_COMPILER}, TypeScript 6, on any machine. Without either, the {@link DEFAULT_COMPILERS} entry of
- * the machine compiles, a TypeScript 7 implementation everywhere. A command resolves once, where it starts.
+ * the machine compiles, a TypeScript 7 implementation everywhere: {@link resolveDefaultCompiler} falls back from
+ * tsrs to the official compiler, then to TypeScript 6, when the preferred compiler has no binary for the platform.
+ * A command resolves once, where it starts.
  * Each of its steps that compiles then starts that implementation with {@link implementationArgs}, which reads
  * the implementation's row of {@link IMPLEMENTATIONS} and nothing else.
  *
@@ -80,8 +82,9 @@ export const IMPLEMENTATIONS = {
 export type TypeScriptCompiler = keyof typeof IMPLEMENTATIONS
 
 /**
- * Implementations that compile when the environment selects none: the official native compiler on a CI machine
- * (`CI=true`), and its faster port on any other machine.
+ * Preferred implementations when the environment selects none: the official native compiler on a CI machine
+ * (`CI=true`), and its faster port on any other machine. {@link resolveDefaultCompiler} replaces a preferred
+ * implementation whose native binary package does not cover the current platform.
  */
 export const DEFAULT_COMPILERS = {
   ci: 'typescript7',
@@ -90,6 +93,37 @@ export const DEFAULT_COMPILERS = {
 
 /** Implementation that the legacy switch selects on every machine. */
 export const LEGACY_COMPILER: TypeScriptCompiler = 'typescript6'
+
+function implementationSupportsPlatform(compiler: TypeScriptCompiler, platform: string, arch: string): boolean {
+  if (compiler === 'typescript6') return true
+  const dependencies = compilerManifest(compiler).optionalDependencies ?? {}
+  const platformPattern = new RegExp(`(?:^|[-/])${platform}-${arch}(?:-|$)`)
+  // A compiler without a matching optional dependency has no native binary for this platform. TypeScript 7's
+  // binary is optional because the package also ships a JavaScript API, but its command requires the binary.
+  return Object.keys(dependencies).some(name => platformPattern.test(name))
+}
+
+/**
+ * Resolve the preferred compiler of a machine kind on a platform whose native binary packages are known.
+ * The local default is tsrs, whose published binaries cover fewer platforms than the official TypeScript 7
+ * compiler; a platform without a tsrs binary uses TypeScript 7 when it has one and TypeScript 6 otherwise.
+ * @param machine - `ci` for a CI machine and `local` for any other machine.
+ * @param platform - Node platform name, such as `linux`.
+ * @param arch - Node architecture name, such as `x64` or `loong64`.
+ * @returns The default compiler implementation for that platform.
+ */
+export function resolveDefaultCompiler(
+  machine: 'ci' | 'local',
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): TypeScriptCompiler {
+  const preferred = DEFAULT_COMPILERS[machine]
+  if (implementationSupportsPlatform(preferred, platform, arch)) return preferred
+  for (const fallback of ['typescript7', 'typescript6'] as const) {
+    if (fallback !== preferred && implementationSupportsPlatform(fallback, platform, arch)) return fallback
+  }
+  return LEGACY_COMPILER
+}
 
 /** A resolved compiler and what selected it. */
 export interface CompilerSelection {
@@ -123,8 +157,8 @@ function legacySwitchEnabled(env: NodeJS.ProcessEnv): boolean {
  * legacy switch to choose a compiler.
  * @param env - Environment carrying `DSH_TYPESCRIPT_COMPILER`, `DSH_LEGACY_TYPESCRIPT_COMPILER`, and `CI`.
  * @returns The implementation `DSH_TYPESCRIPT_COMPILER` names. When that variable is unset or empty and the
- *   legacy switch is `1`, {@link LEGACY_COMPILER}. When neither selects, the {@link DEFAULT_COMPILERS} entry of
- *   the machine: `ci` with `CI=true`, `local` otherwise.
+ *   legacy switch is `1`, {@link LEGACY_COMPILER}. When neither selects, {@link resolveDefaultCompiler} for the
+ *   machine: `ci` with `CI=true`, `local` otherwise.
  * @throws If `DSH_TYPESCRIPT_COMPILER` names no implementation, or if the legacy switch has a value other than
  *   `1`, whether or not an implementation is named.
  */
@@ -139,7 +173,7 @@ export function resolveCompilerSelection(env: NodeJS.ProcessEnv = process.env): 
     )
   }
   if (legacy) return { compiler: LEGACY_COMPILER, source: 'legacy' }
-  return { compiler: DEFAULT_COMPILERS[env.CI === 'true' ? 'ci' : 'local'], source: 'default' }
+  return { compiler: resolveDefaultCompiler(env.CI === 'true' ? 'ci' : 'local'), source: 'default' }
 }
 
 /**
@@ -170,6 +204,8 @@ export interface CompilerManifest {
   readonly name: string
   readonly version: string
   readonly bin?: Readonly<Record<string, string>>
+  /** Native binary packages a compiler installs for the platforms it supports. */
+  readonly optionalDependencies?: Readonly<Record<string, string>>
   /** Present in tsrs: the TypeScript release whose behavior the port reproduces. */
   readonly tsrs?: { readonly typescriptVersion?: string }
 }
